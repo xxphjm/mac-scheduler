@@ -1,0 +1,72 @@
+# 推送 v* 標籤（例如 git tag v1.1.0 && git push --tags）時，
+# 在 macOS 上建置 App，並建立 GitHub Release 附上 zip。
+#
+# 選用：設定下列 Repository secrets 就會用 Developer ID 簽署並送 Apple 公證
+#   MACOS_CERT_P12      Developer ID Application 憑證（.p12）的 base64
+#   MACOS_CERT_PASSWORD .p12 密碼
+#   CODESIGN_IDENTITY   例如 "Developer ID Application: Your Name (TEAMID)"
+#   APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD   公證用（App 專用密碼）
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
+      HAS_NOTARY: ${{ secrets.APPLE_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Smoke test
+        run: python3 tests/smoke_test.py
+
+      - name: Import signing certificate (optional)
+        if: ${{ env.HAS_CERT == 'true' }}
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/build.keychain-db"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+
+      - name: Store notary credentials (optional)
+        if: ${{ env.HAS_NOTARY == 'true' }}
+        run: |
+          xcrun notarytool store-credentials ci-notary \
+            --apple-id "${{ secrets.APPLE_ID }}" --team-id "${{ secrets.APPLE_TEAM_ID }}" \
+            --password "${{ secrets.APPLE_APP_PASSWORD }}"
+          echo "NOTARY_PROFILE=ci-notary" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          CODESIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || VERSION="0.0.0-${GITHUB_SHA::7}"
+          ./scripts/build_app.sh "$VERSION"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacScheduler
+          path: dist/*.zip
+
+      - name: Create GitHub Release
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
