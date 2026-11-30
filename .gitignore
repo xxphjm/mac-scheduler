@@ -1,5 +1,49 @@
-dist/
-__pycache__/
-*.pyc
+# ── macOS ───────────────────────────────
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ── Swift Package Manager / Xcode ───────
+.build/
+.swiftpm/
+Packages/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+Package.resolved
+
+# ── 建置產物 ─────────────────────────────
+dist/
+*.app
+*.dmg
+*.zip
+
+# ── 開發監看器（scripts/dev_watch.sh）────
+.build-request
+build.log
+
+# ── 暫存的原始碼更新檔 ───────────────────
+.upd/
+.sources-update.tar.gz
+
+# ── Python ──────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ── 簽章 / 憑證（切勿提交）──────────────
 *.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+
+# ── 編輯器 / 工具 ────────────────────────
+.vscode/
+.idea/
+.claude/
+*.swp
+*.log
