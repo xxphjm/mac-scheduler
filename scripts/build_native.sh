@@ -83,7 +83,24 @@ if [ -n "${NOTARY_PROFILE:-}" ] && [ -n "${CODESIGN_IDENTITY:-}" ]; then
   xcrun stapler staple "$APP"
   rm -f "$ZIP" && ditto -c -k --keepParent "$APP" "$ZIP"
 fi
+
+echo "▸ 製作 DMG…"
+DMG="$DIST/MacScheduler-$VERSION.dmg"
+STAGE="$(mktemp -d)"
+ditto "$APP" "$STAGE/MacScheduler.app"
+ln -s /Applications "$STAGE/Applications"
+rm -f "$DMG"
+hdiutil create -volname "MacScheduler $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+rm -rf "$STAGE"
+if [ -n "${CODESIGN_IDENTITY:-}" ]; then
+  codesign --force --timestamp -s "$CODESIGN_IDENTITY" "$DMG"
+  if [ -n "${NOTARY_PROFILE:-}" ]; then
+    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG"
+  fi
+fi
 echo "✓ 完成：$APP"
+echo "✓ 完成：$DMG"
 
 if [ "$INSTALL" = 1 ]; then
   DEST="/Applications"; [ -w "$DEST" ] || DEST="$HOME/Applications"
