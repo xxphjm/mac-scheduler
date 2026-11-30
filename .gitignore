@@ -12,6 +12,7 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 Package.resolved
+.github/
 
 # ── 建置產物 ─────────────────────────────
 dist/
